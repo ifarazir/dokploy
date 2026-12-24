@@ -41,7 +41,7 @@ interface Props {
 export const SshTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.sshSecurity.useQuery(
-			{ serverId, connection },
+			{ serverId, ...connection },
 			{ retry: false },
 		);
 	const updateSettings = api.serverSecurity.updateSshSettings.useMutation();

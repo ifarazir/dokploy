@@ -1,18 +1,21 @@
 import copy from "copy-to-clipboard";
 import { Copy, KeyRound } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import {
 	ConnectingState,
 	ErrorState,
 } from "~/components/dashboard/settings/servers/security/section-header";
 import LocalServerConfig, {
-	getLocalServerData,
 	type LocalServerConnection,
+	useLocalServerData,
 } from "~/components/dashboard/settings/web-server/local-server-config";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
-import { ALLOW_LOCAL_ACCESS_COMMAND } from "~/lib/local-server-access";
+import {
+	ALLOW_LOCAL_ACCESS_COMMAND,
+	ALLOW_PASSWORDLESS_SUDO_COMMAND,
+} from "~/lib/local-server-access";
 import { api } from "~/utils/api";
 
 export const LocalServerGate = ({
@@ -20,7 +23,7 @@ export const LocalServerGate = ({
 }: {
 	children: (connection: LocalServerConnection) => ReactNode;
 }) => {
-	const [connection, setConnection] = useState(getLocalServerData);
+	const connection = useLocalServerData();
 	const { data, error, isPending, isFetching, refetch } =
 		api.serverSecurity.localAccess.useQuery(connection, {
 			retry: false,
@@ -42,11 +45,36 @@ export const LocalServerGate = ({
 		}
 		if (!data.authorized) {
 			return (
-				<AuthorizeKey
-					username={connection.username}
+				<SetupStep
+					title="Allow Dokploy to connect to its own server"
+					command={ALLOW_LOCAL_ACCESS_COMMAND}
 					onRetry={() => refetch()}
 					isRetrying={isFetching}
-				/>
+				>
+					Dokploy runs in a container and reads the server's security settings
+					over SSH. Run this command once on the server as{" "}
+					<span className="font-mono text-foreground">
+						{connection.username}
+					</span>
+					, or change the user in the connection settings above.
+				</SetupStep>
+			);
+		}
+		if (!data.hasRoot) {
+			return (
+				<SetupStep
+					title="Dokploy needs root access to read the security settings"
+					command={ALLOW_PASSWORDLESS_SUDO_COMMAND}
+					onRetry={() => refetch()}
+					isRetrying={isFetching}
+				>
+					<span className="font-mono text-foreground">
+						{connection.username}
+					</span>{" "}
+					can log in but can't run sudo without a password. Run this command on
+					the server as that user to allow it, or change the user in the
+					connection settings above.
+				</SetupStep>
 			);
 		}
 		return (
@@ -62,18 +90,22 @@ export const LocalServerGate = ({
 
 	return (
 		<div className="flex flex-col gap-4">
-			<LocalServerConfig onSave={() => setConnection(getLocalServerData())} />
+			<LocalServerConfig />
 			{renderContent()}
 		</div>
 	);
 };
 
-const AuthorizeKey = ({
-	username,
+const SetupStep = ({
+	title,
+	command,
+	children,
 	onRetry,
 	isRetrying,
 }: {
-	username: string;
+	title: string;
+	command: string;
+	children: ReactNode;
 	onRetry: () => void;
 	isRetrying: boolean;
 }) => (
@@ -81,26 +113,21 @@ const AuthorizeKey = ({
 		<div className="flex items-start gap-3">
 			<KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 			<div className="flex flex-col gap-1">
-				<span className="text-sm font-medium">
-					Allow Dokploy to connect to its own server
-				</span>
+				<span className="text-sm font-medium">{title}</span>
 				<p className="text-[13px] leading-relaxed text-muted-foreground">
-					Dokploy runs in a container and reads the server's security settings
-					over SSH. Run this command once on the server as{" "}
-					<span className="font-mono text-foreground">{username}</span>, or
-					change the user in the connection settings above.
+					{children}
 				</p>
 			</div>
 		</div>
 		<pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
-			{ALLOW_LOCAL_ACCESS_COMMAND}
+			{command}
 		</pre>
 		<div className="flex justify-end gap-2">
 			<Button
 				variant="outline"
 				size="sm"
 				onClick={() => {
-					copy(ALLOW_LOCAL_ACCESS_COMMAND);
+					copy(command);
 					toast.success("Command copied");
 				}}
 			>

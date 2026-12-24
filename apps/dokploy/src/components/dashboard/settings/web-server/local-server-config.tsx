@@ -1,5 +1,6 @@
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { Settings } from "lucide-react";
+import { useId, useMemo, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -37,34 +38,62 @@ const DEFAULT_LOCAL_SERVER_DATA: Schema = {
 	username: "root",
 };
 
-/** Returns how this browser last connected to the local server */
-export const getLocalServerData = () => {
-	try {
-		const localServerData = localStorage.getItem("localServerData");
-		const parsedLocalServerData = localServerData
-			? (JSON.parse(localServerData) as typeof DEFAULT_LOCAL_SERVER_DATA)
-			: DEFAULT_LOCAL_SERVER_DATA;
+const STORAGE_KEY = "localServerData";
 
-		return parsedLocalServerData;
+const readStorage = () => {
+	try {
+		return localStorage.getItem(STORAGE_KEY);
+	} catch {
+		return null;
+	}
+};
+
+const parseLocalServerData = (stored: string | null) => {
+	try {
+		return stored
+			? (JSON.parse(stored) as typeof DEFAULT_LOCAL_SERVER_DATA)
+			: DEFAULT_LOCAL_SERVER_DATA;
 	} catch {
 		return DEFAULT_LOCAL_SERVER_DATA;
 	}
 };
 
+/** Returns how this browser last connected to the local server */
+export const getLocalServerData = () => parseLocalServerData(readStorage());
+
+const listeners = new Set<() => void>();
+
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	// Browsers only fire this in the other tabs, not in the one that saved.
+	window.addEventListener("storage", listener);
+	return () => {
+		listeners.delete(listener);
+		window.removeEventListener("storage", listener);
+	};
+};
+
+/** Like getLocalServerData, but follows changes saved anywhere else on the page */
+export const useLocalServerData = () => {
+	const stored = useSyncExternalStore(subscribe, readStorage);
+	return useMemo(() => parseLocalServerData(stored), [stored]);
+};
+
 interface Props {
-	onSave: () => void;
+	onSave?: () => void;
 }
 
 const LocalServerConfig = ({ onSave }: Props) => {
+	const formId = useId();
 	const form = useForm<Schema>({
-		defaultValues: getLocalServerData(),
+		values: useLocalServerData(),
 		resolver: zodResolver(Schema),
 	});
 
 	const onSubmit = (data: Schema) => {
-		localStorage.setItem("localServerData", JSON.stringify(data));
-		form.reset(data);
-		onSave();
+		localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+		for (const listener of listeners) listener();
+		onSave?.();
 	};
 
 	return (
@@ -87,7 +116,7 @@ const LocalServerConfig = ({ onSave }: Props) => {
 				<AccordionContent className="px-1 flex flex-col gap-2">
 					<Form {...form}>
 						<form
-							id="hook-form-add-server"
+							id={formId}
 							onSubmit={form.handleSubmit(onSubmit)}
 							className="w-full grid grid-cols-2 gap-4"
 						>
@@ -137,7 +166,7 @@ const LocalServerConfig = ({ onSave }: Props) => {
 					</Form>
 
 					<Button
-						form="hook-form-add-server"
+						form={formId}
 						type="submit"
 						className="ml-auto"
 						disabled={!form.formState.isDirty}

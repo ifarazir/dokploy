@@ -29,7 +29,7 @@ interface Props {
 export const ExposedPortsTab = ({ serverId, connection }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.exposedPorts.useQuery(
-			{ serverId, connection },
+			{ serverId, ...connection },
 			{ retry: false },
 		);
 

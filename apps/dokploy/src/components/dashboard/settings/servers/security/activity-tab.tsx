@@ -39,7 +39,7 @@ const FAILED_LOGINS_PAGE_SIZE = 10;
 export const ActivityTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.activity.useQuery(
-			{ serverId, connection },
+			{ serverId, ...connection },
 			{ retry: false },
 		);
 	const [failedSearch, setFailedSearch] = useState("");

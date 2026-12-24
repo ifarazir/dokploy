@@ -69,7 +69,7 @@ interface Props {
 export const Fail2banTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.fail2banStatus.useQuery(
-			{ serverId, connection },
+			{ serverId, ...connection },
 			{ retry: false },
 		);
 	const configure = api.serverSecurity.configureFail2ban.useMutation();

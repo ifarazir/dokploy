@@ -66,12 +66,15 @@ describe("serverSecurity on the server Dokploy runs on", () => {
 		env.isCloud = false;
 		env.isDemo = false;
 		for (const [, read] of reads) read.mockResolvedValue({});
-		mocks.checkLocalServerAccess.mockResolvedValue({ authorized: true });
+		mocks.checkLocalServerAccess.mockResolvedValue({
+			authorized: true,
+			hasRoot: true,
+		});
 	});
 
 	it.each(reads)("%s reads the host for an admin", async (procedure, read) => {
 		const connection = { username: "ubuntu", port: 2222 };
-		await callerFor("admin")[procedure]({ serverId: "local", connection });
+		await callerFor("admin")[procedure]({ serverId: "local", ...connection });
 		expect(read).toHaveBeenCalledWith(connection);
 		expect(mocks.findServerById).not.toHaveBeenCalled();
 	});

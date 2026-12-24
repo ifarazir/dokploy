@@ -35,9 +35,11 @@ const localConnectionInput = z.object({
 	port: z.number().int().min(1).max(65_535),
 });
 
+// The connection is only used when serverId is "local". It can't be a nested object:
+// trpc-openapi rejects those on queries and then fails for the whole router.
 const readInput = serverInput.extend({
-	// Only used when serverId is "local"
-	connection: localConnectionInput.default({ username: "root", port: 22 }),
+	username: localConnectionInput.shape.username.default("root"),
+	port: localConnectionInput.shape.port.default(22),
 });
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
@@ -96,7 +98,7 @@ const resolveReadTarget = async (
 ) => {
 	if (input.serverId === LOCAL_SERVER_ID) {
 		assertLocalServerAccess(ctx.user.role);
-		return input.connection;
+		return { username: input.username, port: input.port };
 	}
 	await assertServerAccess(input.serverId, ctx.session);
 	return input.serverId;

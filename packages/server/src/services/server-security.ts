@@ -51,12 +51,15 @@ export const checkLocalServerAccess = async (
 	connection: LocalServerConnection,
 ) => {
 	try {
-		await runRemote(connection, "true");
-		return { authorized: true };
+		const output = await runRemote(
+			connection,
+			"$SUDO true 2>/dev/null && echo root || true",
+		);
+		return { authorized: true, hasRoot: output.trim() === "root" };
 	} catch (error) {
 		const cause = error instanceof ExecError ? error.originalError : undefined;
 		if (cause && "level" in cause && cause.level === "client-authentication") {
-			return { authorized: false };
+			return { authorized: false, hasRoot: false };
 		}
 		throw error;
 	}

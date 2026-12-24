@@ -20,7 +20,7 @@ const STALE_PACKAGE_LISTS_MS = 7 * 24 * 60 * 60 * 1000;
 export const UpdatesTab = ({ serverId, connection }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.pendingUpdates.useQuery(
-			{ serverId, connection },
+			{ serverId, ...connection },
 			{ retry: false },
 		);
 

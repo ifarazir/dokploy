@@ -92,9 +92,18 @@ describe("security of the server Dokploy runs on", () => {
 	});
 
 	it("reports access once the host accepts the key", async () => {
+		await respondWith("root\n");
+		await expect(checkLocalServerAccess(connection)).resolves.toEqual({
+			authorized: true,
+			hasRoot: true,
+		});
+	});
+
+	it("reports a user that can log in but has no sudo", async () => {
 		await respondWith("");
 		await expect(checkLocalServerAccess(connection)).resolves.toEqual({
 			authorized: true,
+			hasRoot: false,
 		});
 	});
 
@@ -106,6 +115,7 @@ describe("security of the server Dokploy runs on", () => {
 		);
 		await expect(checkLocalServerAccess(connection)).resolves.toEqual({
 			authorized: false,
+			hasRoot: false,
 		});
 	});
 
