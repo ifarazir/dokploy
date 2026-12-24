@@ -4,7 +4,11 @@ import ssh2 from "ssh2";
 import { z } from "zod";
 import { IS_CLOUD } from "../constants";
 import { ExecError } from "../utils/process/ExecError";
-import { execAsyncRemote } from "../utils/process/execAsync";
+import { execAsyncRemote, execAsyncSsh } from "../utils/process/execAsync";
+import {
+	getLocalServer,
+	type LocalServerConnection,
+} from "../utils/servers/local-server";
 import { findServerById } from "./server";
 import { getWebServerSettings } from "./web-server-settings";
 
@@ -20,12 +24,16 @@ const SSH_REVERT_DELAY_SECONDS = 60;
 const SSH_PENDING_MARKER_PATH = "/run/dokploy-ssh-pending";
 const SSH_CONFIRM_ATTEMPTS = 5;
 
-const runRemote = async (serverId: string, script: string) => {
+/** A registered server's id, or how to log in to the host Dokploy itself runs on. */
+export type SecurityTarget = string | LocalServerConnection;
+
+const runRemote = async (target: SecurityTarget, script: string) => {
+	const command = `${SUDO_PREAMBLE}\n${script}`;
 	try {
-		const { stdout } = await execAsyncRemote(
-			serverId,
-			`${SUDO_PREAMBLE}\n${script}`,
-		);
+		const { stdout } =
+			typeof target === "string"
+				? await execAsyncRemote(target, command)
+				: await execAsyncSsh(await getLocalServer(target), command);
 		return stdout;
 	} catch (error) {
 		const reason =
@@ -33,6 +41,22 @@ const runRemote = async (serverId: string, script: string) => {
 				? error.stderr?.trim().split("\n").filter(Boolean).at(-1)
 				: undefined;
 		throw reason ? new Error(reason) : error;
+	}
+};
+
+/** Tells a host that hasn't authorized Dokploy's key yet apart from one that can't be reached. */
+export const checkLocalServerAccess = async (
+	connection: LocalServerConnection,
+) => {
+	try {
+		await runRemote(connection, "true");
+		return { authorized: true };
+	} catch (error) {
+		const cause = error instanceof ExecError ? error.originalError : undefined;
+		if (cause && "level" in cause && cause.level === "client-authentication") {
+			return { authorized: false };
+		}
+		throw error;
 	}
 };
 
@@ -137,9 +161,9 @@ const parseFail2banConfig = (lines: string[]): Fail2banConfig | null => {
 	return config;
 };
 
-export const getFail2banStatus = async (serverId: string) => {
+export const getFail2banStatus = async (target: SecurityTarget) => {
 	const output = await runRemote(
-		serverId,
+		target,
 		`
 installed=false; command -v fail2ban-client >/dev/null 2>&1 && installed=true
 active=false; $SUDO systemctl is-active --quiet fail2ban 2>/dev/null && active=true
@@ -397,9 +421,9 @@ const parseDockerPorts = (lines: string[]) => {
 const isLoopback = (host: string) =>
 	host.startsWith("127.") || host === "::1" || host === "localhost";
 
-export const getExposedPorts = async (serverId: string) => {
+export const getExposedPorts = async (target: SecurityTarget) => {
 	const output = await runRemote(
-		serverId,
+		target,
 		`
 echo "<<ss"
 $SUDO ss -H -tulpn 2>/dev/null || true
@@ -481,9 +505,9 @@ fi
 	};
 };
 
-export const getPendingUpdates = async (serverId: string) => {
+export const getPendingUpdates = async (target: SecurityTarget) => {
 	const output = await runRemote(
-		serverId,
+		target,
 		`
 APT_OK=true
 APT_OUT=""
@@ -540,14 +564,14 @@ const toFingerprint = (blob: Buffer) =>
 // The stored public key isn't validated against the private key, and SSH authenticates with the private one
 export const getDokployKeyFingerprint = (sshKey: {
 	privateKey: string;
-	publicKey: string;
+	publicKey?: string;
 }) => {
 	const parsed = ssh2.utils.parseKey(sshKey.privateKey);
 	const key = Array.isArray(parsed) ? parsed[0] : parsed;
 	if (key && !(key instanceof Error)) {
 		return toFingerprint(key.getPublicSSH());
 	}
-	const blob = sshKey.publicKey.trim().split(/\s+/)[1];
+	const blob = sshKey.publicKey?.trim().split(/\s+/)[1];
 	return blob ? toFingerprint(Buffer.from(blob, "base64")) : null;
 };
 
@@ -558,10 +582,13 @@ const PERMIT_ROOT_LOGIN_VALUES: Record<string, PermitRootLogin> = {
 	no: "no",
 };
 
-export const getSshSecurity = async (serverId: string) => {
-	const server = await findServerById(serverId);
+export const getSshSecurity = async (target: SecurityTarget) => {
+	const server =
+		typeof target === "string"
+			? await findServerById(target)
+			: await getLocalServer(target);
 	const output = await runRemote(
-		serverId,
+		target,
 		`
 SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 echo "<<sshd"
@@ -771,9 +798,9 @@ export interface FailedLoginSource {
 	attempts: number;
 }
 
-export const getServerActivity = async (serverId: string) => {
+export const getServerActivity = async (target: SecurityTarget) => {
 	const output = await runRemote(
-		serverId,
+		target,
 		`
 echo "<<sessions"
 who 2>/dev/null || true

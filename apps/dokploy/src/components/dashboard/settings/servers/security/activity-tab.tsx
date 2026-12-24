@@ -8,6 +8,7 @@ import {
 } from "~/components/shared/list-states";
 import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import {
 	EmptyRow,
 	ErrorState,
@@ -20,6 +21,7 @@ import { SessionActions } from "./session-actions";
 
 interface Props {
 	serverId: string;
+	connection?: LocalServerConnection;
 	canEdit: boolean;
 }
 
@@ -34,9 +36,12 @@ const Stat = ({ label, value }: { label: string; value: number }) => (
 
 const FAILED_LOGINS_PAGE_SIZE = 10;
 
-export const ActivityTab = ({ serverId, canEdit }: Props) => {
+export const ActivityTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
-		api.serverSecurity.activity.useQuery({ serverId }, { retry: false });
+		api.serverSecurity.activity.useQuery(
+			{ serverId, connection },
+			{ retry: false },
+		);
 	const [failedSearch, setFailedSearch] = useState("");
 	const [failedPage, setFailedPage] = useState(0);
 

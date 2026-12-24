@@ -2,6 +2,7 @@ import type http from "node:http";
 import {
 	execAsync,
 	findServerById,
+	getLocalServer,
 	IS_CLOUD,
 	validateRequest,
 } from "@dokploy/server";
@@ -13,25 +14,19 @@ import {
 import type { ClientChannel } from "ssh2";
 import { WebSocketServer } from "ws";
 import { DEMO_TERMINAL_MESSAGE } from "@/lib/demo";
+import { ALLOW_LOCAL_ACCESS_COMMAND } from "@/lib/local-server-access";
 import { audit } from "../api/utils/audit";
-import { getDockerHost } from "../utils/docker";
 import { canAccessTerminalOverWss } from "./authorize";
 import { hasPlanOverWss, isSignInBlockedOverWss } from "./plan";
 import {
 	auditWssConnection,
 	parseResizeMessage,
 	parseTerminalSize,
-	setupLocalServerSSHKey,
 } from "./utils";
 
 const COMMAND_TO_ALLOW_LOCAL_ACCESS = `
 # ----------------------------------------
-mkdir -p $HOME/.ssh && \\
-chmod 700 $HOME/.ssh && \\
-touch $HOME/.ssh/authorized_keys && \\
-chmod 600 $HOME/.ssh/authorized_keys && \\
-cat /etc/dokploy/ssh/auto_generated-dokploy-local.pub >> $HOME/.ssh/authorized_keys && \\
-echo "✓ Dokploy SSH key added successfully. Reopen the terminal in Dokploy to reconnect."
+${ALLOW_LOCAL_ACCESS_COMMAND}
 # ----------------------------------------`;
 
 const COMMAND_TO_GRANT_PERMISSION_ACCESS = `
@@ -150,24 +145,14 @@ export const setupTerminalWebSocketServer = (
 
 			try {
 				ws.send("Setting up private SSH key...\n");
-				const privateKey = await setupLocalServerSSHKey();
+				target = await getLocalServer({ username, port });
 
-				if (!privateKey) {
+				if (!target.sshKey?.privateKey) {
 					ws.close();
 					return;
 				}
 
-				const dockerHost = await getDockerHost();
-
-				ws.send(`Found Docker host: ${dockerHost}\n`);
-
-				target = {
-					serverId,
-					ipAddress: dockerHost,
-					port,
-					username,
-					sshKey: { privateKey },
-				};
+				ws.send(`Found Docker host: ${target.ipAddress}\n`);
 			} catch (error) {
 				console.error(`Error setting up private SSH key: ${error}`);
 				ws.send(`Error setting up private SSH key: ${error}\n`);

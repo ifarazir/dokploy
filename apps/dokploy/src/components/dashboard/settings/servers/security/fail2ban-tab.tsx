@@ -31,6 +31,7 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import { BannedIps } from "./banned-ips";
 import {
 	EmptyRow,
@@ -61,12 +62,16 @@ type Fail2banForm = z.infer<typeof Fail2banSchema>;
 
 interface Props {
 	serverId: string;
+	connection?: LocalServerConnection;
 	canEdit: boolean;
 }
 
-export const Fail2banTab = ({ serverId, canEdit }: Props) => {
+export const Fail2banTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
-		api.serverSecurity.fail2banStatus.useQuery({ serverId }, { retry: false });
+		api.serverSecurity.fail2banStatus.useQuery(
+			{ serverId, connection },
+			{ retry: false },
+		);
 	const configure = api.serverSecurity.configureFail2ban.useMutation();
 	const setEnabled = api.serverSecurity.setFail2banEnabled.useMutation();
 

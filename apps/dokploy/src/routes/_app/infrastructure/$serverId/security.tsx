@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { LocalServerGate } from "~/components/dashboard/infrastructure/local-server-gate";
 import {
 	guardSection,
+	LOCAL_SERVER,
 	toServerId,
 } from "~/components/dashboard/infrastructure/sections";
 import { ServerConnectionGate } from "~/components/dashboard/infrastructure/server-connection-gate";
@@ -20,5 +22,11 @@ function Page() {
 		<ServerConnectionGate serverId={serverId}>
 			<ServerSecurityTabs serverId={serverId} />
 		</ServerConnectionGate>
-	) : null;
+	) : (
+		<LocalServerGate>
+			{(connection) => (
+				<ServerSecurityTabs serverId={LOCAL_SERVER} connection={connection} />
+			)}
+		</LocalServerGate>
+	);
 }

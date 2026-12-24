@@ -88,18 +88,17 @@ export const visibleSections = ({
 	const isLocal = !server;
 	const isBuild = server?.serverType === "build";
 	const canReadDocker = !!permissions?.docker.read;
+	const isAdmin = role === "owner" || role === "admin";
 	const visible: Record<InfraSection, boolean> = {
 		// Server-wide metrics also require docker.read (checkAgentMetricsAccess).
 		monitoring: !isBuild && !!permissions?.monitoring.read && canReadDocker,
 		docker: canReadDocker,
 		networks: !isBuild && canReadDocker,
 		traefik: !isBuild && !!permissions?.traefikFiles.read,
-		security: !isLocal && !!permissions?.server.read,
+		// The local host is read over the same SSH access as its owner/admin terminal.
+		security: !!permissions?.server.read && (!isLocal || (!isCloud && isAdmin)),
 		// Host-level schedules are owner/admin only on the server (schedule.list).
-		schedules:
-			!isBuild &&
-			!!permissions?.schedule.read &&
-			(role === "owner" || role === "admin"),
+		schedules: !isBuild && !!permissions?.schedule.read && isAdmin,
 		requests: isLocal && !isCloud && canReadDocker,
 		sandboxes: !isBuild && !!permissions?.sandbox.read,
 	};

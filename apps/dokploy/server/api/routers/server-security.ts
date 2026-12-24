@@ -1,5 +1,6 @@
 import {
 	banFail2banIp,
+	checkLocalServerAccess,
 	configureFail2ban,
 	disconnectSshSession,
 	findServerById,
@@ -9,13 +10,17 @@ import {
 	getPendingUpdates,
 	getServerActivity,
 	getSshSecurity,
+	IS_CLOUD,
+	LOCAL_SERVER_ID,
 	removeAuthorizedKey,
 	setFail2banEnabled,
 	unbanFail2banIp,
 	updateSshSettings,
 } from "@dokploy/server";
+import { IS_DEMO } from "@dokploy/server/constants";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { DEMO_HIDDEN_MESSAGE } from "@/lib/demo";
 import { audit } from "@/server/api/utils/audit";
 import {
 	createTRPCRouter,
@@ -24,6 +29,16 @@ import {
 } from "../trpc";
 
 const serverInput = z.object({ serverId: z.string().min(1) });
+
+const localConnectionInput = z.object({
+	username: z.string().trim().min(1),
+	port: z.number().int().min(1).max(65_535),
+});
+
+const readInput = serverInput.extend({
+	// Only used when serverId is "local"
+	connection: localConnectionInput.default({ username: "root", port: 22 }),
+});
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
@@ -53,6 +68,40 @@ const assertServerAccess = async (
 	return server;
 };
 
+// It logs in to the host Dokploy runs on, so it takes the same access as the host terminal.
+const assertLocalServerAccess = (role: string) => {
+	if (IS_CLOUD) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: "This is not available on Dokploy Cloud",
+		});
+	}
+	if (IS_DEMO) {
+		throw new TRPCError({ code: "FORBIDDEN", message: DEMO_HIDDEN_MESSAGE });
+	}
+	if (role !== "owner" && role !== "admin") {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: "You are not authorized to access this server",
+		});
+	}
+};
+
+const resolveReadTarget = async (
+	input: z.infer<typeof readInput>,
+	ctx: {
+		user: { role: string };
+		session: { userId: string; activeOrganizationId: string };
+	},
+) => {
+	if (input.serverId === LOCAL_SERVER_ID) {
+		assertLocalServerAccess(ctx.user.role);
+		return input.connection;
+	}
+	await assertServerAccess(input.serverId, ctx.session);
+	return input.serverId;
+};
+
 const toTRPCError = (error: unknown): never => {
 	if (error instanceof TRPCError) throw error;
 	throw new TRPCError({
@@ -63,11 +112,17 @@ const toTRPCError = (error: unknown): never => {
 };
 
 export const serverSecurityRouter = createTRPCRouter({
-	fail2banStatus: withPermission("server", "read")
-		.input(serverInput)
+	localAccess: withPermission("server", "read")
+		.input(localConnectionInput)
 		.query(async ({ input, ctx }) => {
-			await assertServerAccess(input.serverId, ctx.session);
-			return getFail2banStatus(input.serverId).catch(toTRPCError);
+			assertLocalServerAccess(ctx.user.role);
+			return checkLocalServerAccess(input).catch(toTRPCError);
+		}),
+	fail2banStatus: withPermission("server", "read")
+		.input(readInput)
+		.query(async ({ input, ctx }) => {
+			const target = await resolveReadTarget(input, ctx);
+			return getFail2banStatus(target).catch(toTRPCError);
 		}),
 	configureFail2ban: withPermission("server", "create")
 		.input(
@@ -147,16 +202,16 @@ export const serverSecurityRouter = createTRPCRouter({
 			return true;
 		}),
 	exposedPorts: withPermission("server", "read")
-		.input(serverInput)
+		.input(readInput)
 		.query(async ({ input, ctx }) => {
-			await assertServerAccess(input.serverId, ctx.session);
-			return getExposedPorts(input.serverId).catch(toTRPCError);
+			const target = await resolveReadTarget(input, ctx);
+			return getExposedPorts(target).catch(toTRPCError);
 		}),
 	sshSecurity: withPermission("server", "read")
-		.input(serverInput)
+		.input(readInput)
 		.query(async ({ input, ctx }) => {
-			await assertServerAccess(input.serverId, ctx.session);
-			return getSshSecurity(input.serverId).catch(toTRPCError);
+			const target = await resolveReadTarget(input, ctx);
+			return getSshSecurity(target).catch(toTRPCError);
 		}),
 	updateSshSettings: withPermission("server", "create")
 		.use(requireSensitiveVerification)
@@ -205,10 +260,10 @@ export const serverSecurityRouter = createTRPCRouter({
 			return true;
 		}),
 	pendingUpdates: withPermission("server", "read")
-		.input(serverInput)
+		.input(readInput)
 		.query(async ({ input, ctx }) => {
-			await assertServerAccess(input.serverId, ctx.session);
-			return getPendingUpdates(input.serverId).catch(toTRPCError);
+			const target = await resolveReadTarget(input, ctx);
+			return getPendingUpdates(target).catch(toTRPCError);
 		}),
 	disconnectSession: withPermission("server", "create")
 		.input(
@@ -238,9 +293,9 @@ export const serverSecurityRouter = createTRPCRouter({
 			return true;
 		}),
 	activity: withPermission("server", "read")
-		.input(serverInput)
+		.input(readInput)
 		.query(async ({ input, ctx }) => {
-			await assertServerAccess(input.serverId, ctx.session);
-			return getServerActivity(input.serverId).catch(toTRPCError);
+			const target = await resolveReadTarget(input, ctx);
+			return getServerActivity(target).catch(toTRPCError);
 		}),
 });

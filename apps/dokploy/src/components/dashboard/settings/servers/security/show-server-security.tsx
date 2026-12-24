@@ -8,6 +8,7 @@ import {
 } from "~/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import { ActivityTab } from "./activity-tab";
 import { ExposedPortsTab } from "./exposed-ports-tab";
 import { Fail2banTab } from "./fail2ban-tab";
@@ -23,9 +24,16 @@ const SUB_LIST = "h-auto max-w-full justify-start gap-1 bg-transparent p-0";
 const SUB_TRIGGER =
 	"h-7 flex-none px-2.5 text-[13px] font-normal data-active:bg-foreground/10 data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-foreground/10";
 
-export const ServerSecurityTabs = ({ serverId }: { serverId: string }) => {
+export const ServerSecurityTabs = ({
+	serverId,
+	connection,
+}: {
+	serverId: string;
+	connection?: LocalServerConnection;
+}) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
-	const canEdit = !!permissions?.server.create;
+	// Changes to the host Dokploy runs on have no rollback safeguards yet.
+	const canEdit = !connection && !!permissions?.server.create;
 
 	return (
 		<Tabs defaultValue="fail2ban" className="w-full">
@@ -47,19 +55,27 @@ export const ServerSecurityTabs = ({ serverId }: { serverId: string }) => {
 				</TabsTrigger>
 			</TabsList>
 			<TabsContent value="fail2ban">
-				<Fail2banTab serverId={serverId} canEdit={canEdit} />
+				<Fail2banTab
+					serverId={serverId}
+					connection={connection}
+					canEdit={canEdit}
+				/>
 			</TabsContent>
 			<TabsContent value="ports">
-				<ExposedPortsTab serverId={serverId} />
+				<ExposedPortsTab serverId={serverId} connection={connection} />
 			</TabsContent>
 			<TabsContent value="ssh">
-				<SshTab serverId={serverId} canEdit={canEdit} />
+				<SshTab serverId={serverId} connection={connection} canEdit={canEdit} />
 			</TabsContent>
 			<TabsContent value="updates">
-				<UpdatesTab serverId={serverId} />
+				<UpdatesTab serverId={serverId} connection={connection} />
 			</TabsContent>
 			<TabsContent value="activity">
-				<ActivityTab serverId={serverId} canEdit={canEdit} />
+				<ActivityTab
+					serverId={serverId}
+					connection={connection}
+					canEdit={canEdit}
+				/>
 			</TabsContent>
 		</Tabs>
 	);

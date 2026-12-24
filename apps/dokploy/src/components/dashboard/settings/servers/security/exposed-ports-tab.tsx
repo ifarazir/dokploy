@@ -5,6 +5,7 @@ import {
 	StatusPill,
 } from "~/components/shared/list-states";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import {
 	EmptyRow,
 	ErrorState,
@@ -22,11 +23,15 @@ const RISK = {
 
 interface Props {
 	serverId: string;
+	connection?: LocalServerConnection;
 }
 
-export const ExposedPortsTab = ({ serverId }: Props) => {
+export const ExposedPortsTab = ({ serverId, connection }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
-		api.serverSecurity.exposedPorts.useQuery({ serverId }, { retry: false });
+		api.serverSecurity.exposedPorts.useQuery(
+			{ serverId, connection },
+			{ retry: false },
+		);
 
 	if (isPending) return <LoadingState />;
 	if (isError)

@@ -21,6 +21,7 @@ import {
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import {
 	EmptyRow,
 	ErrorState,
@@ -33,12 +34,16 @@ type PermitRootLogin = "yes" | "prohibit-password" | "no";
 
 interface Props {
 	serverId: string;
+	connection?: LocalServerConnection;
 	canEdit: boolean;
 }
 
-export const SshTab = ({ serverId, canEdit }: Props) => {
+export const SshTab = ({ serverId, connection, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
-		api.serverSecurity.sshSecurity.useQuery({ serverId }, { retry: false });
+		api.serverSecurity.sshSecurity.useQuery(
+			{ serverId, connection },
+			{ retry: false },
+		);
 	const updateSettings = api.serverSecurity.updateSshSettings.useMutation();
 	const removeKey = api.serverSecurity.removeAuthorizedKey.useMutation();
 

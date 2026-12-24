@@ -182,6 +182,17 @@ export const execAsyncRemote = async (
 	if (!serverId) return { stdout: "", stderr: "" };
 	const server = await findServerById(serverId);
 	if (!server.sshKeyId) throw new Error("No SSH key available for this server");
+	return execAsyncSsh(server, command, onData, input);
+};
+
+/** Runs a command over SSH on a host that may not be a registered server. */
+export const execAsyncSsh = async (
+	server: Parameters<typeof openSshChannel>[0],
+	command: string,
+	onData?: (data: string) => void,
+	input?: string,
+): Promise<{ stdout: string; stderr: string }> => {
+	const { serverId } = server;
 
 	const toExecError = (err: Error & { level?: string }) => {
 		if (err.level === "client-authentication") {

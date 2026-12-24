@@ -21,18 +21,23 @@ import { Input } from "~/components/ui/input";
 import { cn } from "~/lib/utils";
 
 const Schema = z.object({
-	port: z.number().min(1, "Port must be higher than 0"),
+	port: z
+		.number()
+		.min(1, "Port must be higher than 0")
+		.max(65_535, "Port must be 65535 or lower"),
 	username: z.string().min(1, "Username is required"),
 });
 
 type Schema = z.infer<typeof Schema>;
+
+export type LocalServerConnection = Schema;
 
 const DEFAULT_LOCAL_SERVER_DATA: Schema = {
 	port: 22,
 	username: "root",
 };
 
-/** Returns local server data for use with local server terminal */
+/** Returns how this browser last connected to the local server */
 export const getLocalServerData = () => {
 	try {
 		const localServerData = localStorage.getItem("localServerData");

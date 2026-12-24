@@ -2,6 +2,7 @@ import { formatDistanceToNow } from "date-fns";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { StatusPill } from "~/components/shared/list-states";
 import { api } from "~/utils/api";
+import type { LocalServerConnection } from "../../web-server/local-server-config";
 import {
 	ErrorState,
 	LoadingState,
@@ -11,13 +12,17 @@ import {
 
 interface Props {
 	serverId: string;
+	connection?: LocalServerConnection;
 }
 
 const STALE_PACKAGE_LISTS_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const UpdatesTab = ({ serverId }: Props) => {
+export const UpdatesTab = ({ serverId, connection }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
-		api.serverSecurity.pendingUpdates.useQuery({ serverId }, { retry: false });
+		api.serverSecurity.pendingUpdates.useQuery(
+			{ serverId, connection },
+			{ retry: false },
+		);
 
 	if (isPending) return <LoadingState />;
 	if (isError)
