@@ -13,6 +13,8 @@ import { findServerById } from "./server";
 import { getWebServerSettings } from "./web-server-settings";
 
 const SUDO_PREAMBLE = `SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n"; fi`;
+// The reads below swallow command errors, so without root they would report safe-looking defaults.
+const REQUIRE_ROOT = `$SUDO true 2>/dev/null || { echo "Reading this needs root access, but the SSH user can't run sudo without a password" >&2; exit 1; }`;
 
 const FAIL2BAN_CONFIG_PATH = "/etc/fail2ban/jail.d/dokploy.local";
 const FAIL2BAN_DAEMON_CONFIG_PATH = "/etc/fail2ban/fail2ban.d/dokploy.local";
@@ -165,6 +167,7 @@ export const getFail2banStatus = async (target: SecurityTarget) => {
 	const output = await runRemote(
 		target,
 		`
+${REQUIRE_ROOT}
 installed=false; command -v fail2ban-client >/dev/null 2>&1 && installed=true
 active=false; $SUDO systemctl is-active --quiet fail2ban 2>/dev/null && active=true
 echo "<<status"
@@ -425,6 +428,7 @@ export const getExposedPorts = async (target: SecurityTarget) => {
 	const output = await runRemote(
 		target,
 		`
+${REQUIRE_ROOT}
 echo "<<ss"
 $SUDO ss -H -tulpn 2>/dev/null || true
 echo "<<containers"
@@ -590,6 +594,7 @@ export const getSshSecurity = async (target: SecurityTarget) => {
 	const output = await runRemote(
 		target,
 		`
+${REQUIRE_ROOT}
 SSHD=$(command -v sshd || echo /usr/sbin/sshd)
 echo "<<sshd"
 $SUDO "$SSHD" -T 2>/dev/null | grep -Ei '^(port|permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries) ' || true
@@ -802,6 +807,7 @@ export const getServerActivity = async (target: SecurityTarget) => {
 	const output = await runRemote(
 		target,
 		`
+${REQUIRE_ROOT}
 echo "<<sessions"
 who 2>/dev/null || true
 echo "<<logins"

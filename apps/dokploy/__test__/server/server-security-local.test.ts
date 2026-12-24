@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -19,9 +23,13 @@ vi.mock("@dokploy/server/utils/process/sshPool", () => ({
 	openSshChannel: mocks.openSshChannel,
 }));
 
-const { checkLocalServerAccess, getExposedPorts } = await import(
-	"@dokploy/server/services/server-security"
-);
+const {
+	checkLocalServerAccess,
+	getExposedPorts,
+	getFail2banStatus,
+	getServerActivity,
+	getSshSecurity,
+} = await import("@dokploy/server/services/server-security");
 
 const connection = { username: "ubuntu", port: 2222 };
 const localServer = {
@@ -43,6 +51,25 @@ const respondWith = async (stdout: string) => {
 		});
 		return { client: new EventEmitter(), channel };
 	});
+};
+
+// Puts an unprivileged `id` and a refusing `sudo` first on the PATH, so it behaves the same for any test user.
+const runWithoutSudo = (script: string) => {
+	const bin = mkdtempSync(join(tmpdir(), "no-sudo-"));
+	try {
+		writeFileSync(join(bin, "id"), "#!/bin/sh\necho 1000\n", { mode: 0o755 });
+		writeFileSync(join(bin, "sudo"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+		return spawnSync("sh", ["-c", script], {
+			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: `${bin}:/usr/sbin:/usr/bin:/sbin:/bin`,
+				HOME: bin,
+			},
+		});
+	} finally {
+		rmSync(bin, { recursive: true, force: true });
+	}
 };
 
 describe("security of the server Dokploy runs on", () => {
@@ -91,5 +118,38 @@ describe("security of the server Dokploy runs on", () => {
 		await expect(checkLocalServerAccess(connection)).rejects.toThrow(
 			"ECONNREFUSED",
 		);
+	});
+});
+
+describe("security reads that need root", () => {
+	const remoteServer = {
+		serverId: "srv-1",
+		sshKeyId: "key-1",
+		username: "deploy",
+		port: 22,
+		sshKey: { privateKey: "key" },
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.findServerById.mockResolvedValue(remoteServer);
+	});
+
+	it.each([
+		["fail2ban", getFail2banStatus],
+		["exposed ports", getExposedPorts],
+		["ssh", getSshSecurity],
+		["activity", getServerActivity],
+	])("%s fails instead of reporting defaults without sudo", async (_, read) => {
+		await respondWith("");
+		await read("srv-1");
+		const exec = vi.fn();
+		mocks.openSshChannel.mock.calls[0]?.[1]({ exec }, vi.fn());
+		const script: string = exec.mock.calls[0]?.[0];
+
+		const { status, stdout, stderr } = runWithoutSudo(script);
+		expect(status).toBe(1);
+		expect(stdout).toBe("");
+		expect(stderr).toContain("can't run sudo without a password");
 	});
 });
