@@ -114,7 +114,7 @@ const SetupStep = ({
 			<KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 			<div className="flex flex-col gap-1">
 				<span className="text-sm font-medium">{title}</span>
-				<p className="text-[13px] leading-relaxed text-muted-foreground">
+				<p className="text-[14px] leading-relaxed text-muted-foreground">
 					{children}
 				</p>
 			</div>
